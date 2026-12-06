@@ -2,15 +2,23 @@ import SwiftUI
 
 struct NewGameView: View {
     let initialDrawCount: DrawCount
-    let deal: (DrawCount) -> Void
+    let initialScoring: ScoringMode
+    let deal: (DrawCount, ScoringMode) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var drawCount: DrawCount
+    @State private var scoring: ScoringMode
 
-    init(initialDrawCount: DrawCount, deal: @escaping (DrawCount) -> Void) {
+    init(
+        initialDrawCount: DrawCount,
+        initialScoring: ScoringMode,
+        deal: @escaping (DrawCount, ScoringMode) -> Void
+    ) {
         self.initialDrawCount = initialDrawCount
+        self.initialScoring = initialScoring
         self.deal = deal
         _drawCount = State(initialValue: initialDrawCount)
+        _scoring = State(initialValue: initialScoring)
     }
 
     var body: some View {
@@ -28,19 +36,34 @@ struct NewGameView: View {
                 }
 
                 Section {
-                    Button {
-                        deal(drawCount)
-                    } label: {
-                        Label("Deal Cards", systemImage: "rectangle.stack.fill")
-                            .frame(maxWidth: .infinity)
+                    Picker("Scoring", selection: $scoring) {
+                        ForEach(ScoringMode.allCases) { mode in
+                            Text(mode.title).tag(mode)
+                        }
                     }
-                    .buttonStyle(.glassProminent)
-                    .tint(GameTheme.accent)
-                    .foregroundStyle(GameTheme.ink)
-                    .controlSize(.large)
-                    .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
+                    .pickerStyle(.segmented)
+                } footer: {
+                    Text("Vegas starts at -$52 and pays $5 for each card on a foundation.")
                 }
-                .listRowBackground(Color.clear)
+            }
+            // Pinned below the form so it stays in view when the options
+            // don't fit, as in landscape or at large text sizes.
+            .safeAreaBar(edge: .bottom) {
+                Button {
+                    deal(drawCount, scoring)
+                } label: {
+                    Label("Deal Cards", systemImage: "rectangle.stack.fill")
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glassProminent)
+                .tint(GameTheme.accent)
+                .foregroundStyle(GameTheme.ink)
+                .controlSize(.large)
+                // Capped so it stays one line and leaves room for the options.
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                .padding(.horizontal, 32)
+                .padding(.vertical, 12)
             }
             .navigationTitle("New Game")
             .navigationBarTitleDisplayMode(.inline)
@@ -51,7 +74,9 @@ struct NewGameView: View {
                 }
             }
         }
-        .presentationDetents([.medium])
+        // Two pickers can overflow half the screen. The form scrolls behind
+        // the Deal button, and the sheet can be dragged up to full height.
+        .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
     }
 }
@@ -105,7 +130,11 @@ struct WinView: View {
                 HStack(spacing: 24) {
                     WinStat(title: "Time", value: formatTime(model.elapsed()))
                     WinStat(title: "Moves", value: model.game.moves.formatted())
-                    WinStat(title: "Score", value: model.score().formatted())
+                    WinStat(
+                        title: "Score",
+                        value: ScoreFormat.parts(model.score(), mode: model.game.scoring).number,
+                        spokenValue: ScoreFormat.spokenValue(model.score(), mode: model.game.scoring)
+                    )
                 }
                 if model.game.timeBonus > 0 {
                     Text("Includes a time bonus of \(model.game.timeBonus.formatted()) points.")
@@ -142,6 +171,7 @@ struct WinView: View {
 private struct WinStat: View {
     let title: String
     let value: String
+    var spokenValue: String?
 
     var body: some View {
         VStack(spacing: 4) {
@@ -157,6 +187,8 @@ private struct WinStat: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue(spokenValue ?? value)
     }
 }
