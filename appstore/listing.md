@@ -9,6 +9,7 @@ Everything to enter in App Store Connect for version 1.0. Images are in `screens
 - **Category:** Games, with the subcategories Card and Casual.
 - **Content rights:** No, the app doesn't contain, show or access third-party content.
 - **Age rating:** answer None or No to every question. It should come out as 4+.
+  - **Simulated gambling:** Vegas scoring shows the score in play dollars (for example -$52). There is no betting, no wagering, no prizes and no real money. Decide this answer yourself before submitting the build with Vegas scoring; it is not decided here.
 
 ## App Privacy
 
@@ -55,10 +56,10 @@ These declarations are for the China mainland storefront.
 - **Poster frame:** about 11 seconds, where the long run sits on the split board.
 - **iPhone Duo:** the Duo slots are optional until April 2027. From then they're required for apps built with the iOS 27.1 SDK or later, which includes this one. Uploading them now adds an iPhone Duo badge to the product page.
 
-**Promotional text** (165 of 170 characters; you can change it at any time without a new version):
+**Promotional text** (156 of 170 characters; you can change it at any time without a new version):
 
 ```
-Classic Klondike with Draw 1 or Draw 3, standard scoring with a time bonus, and a heads-up when you run out of useful moves. No ads, no tracking, no internet needed.
+Classic Klondike with Draw 1 or Draw 3, Standard or Vegas scoring, and a heads-up when you run out of useful moves. No ads, no tracking, no internet needed.
 ```
 
 **Description** (1,246 of 4,000 characters):
@@ -112,6 +113,8 @@ These are optional artwork that iOS 27 and later shows on the product page and i
 
 ```
 No sign-in is needed. The app works entirely offline and collects no data.
+
+Scoring: tap New Game (the + button in the toolbar), then choose Standard or Vegas in the second row of options, below Draw 1 and Draw 3. Vegas shows the score in play dollars, starting each deal at -$52 and adding $5 for each card on a foundation. No real money, betting or purchases are involved. Both options are visible to every player; nothing is hidden.
 ```
 
 ## Version Release
