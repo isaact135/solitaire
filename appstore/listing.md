@@ -70,7 +70,7 @@ Auto-Complete: when every card is face up, one tap finishes the game.
 Classic Klondike with Draw 1 or Draw 3, Standard or Vegas scoring, and a heads-up when you run out of useful moves. No ads, no tracking, no internet needed.
 ```
 
-**Description** (1,246 of 4,000 characters):
+**Description** (1,398 of 4,000 characters):
 
 ```
 Classic Klondike solitaire, made for iPhone. Build each suit from ace to king on a green felt table, at your own pace.
@@ -79,6 +79,8 @@ PLAY YOUR WAY
 • Draw 1 for a relaxed game, or Draw 3 for traditional Klondike rules
 • Drag cards and stacks, or tap a card to send it where it fits
 • Take back moves with Undo
+• Tap the lightbulb for a hint when you're not sure what to do next
+• When the remaining cards can all go home, Auto-Complete finishes the game for you
 • Your game saves automatically and picks up where you left off
 
 KNOWS WHEN YOU'RE STUCK
