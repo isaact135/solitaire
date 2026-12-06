@@ -31,4 +31,28 @@ enum Scoring {
         let seconds = Int(elapsed)
         return seconds > 30 ? 700_000 / seconds : 0
     }
+
+    // MARK: Vegas
+
+    /// A Vegas deal starts $52 down: one dollar for each card.
+    static let vegasStartingScore = -52
+    /// Each card on a foundation pays $5, so a Vegas score is always
+    /// 5 × (cards on foundations) − 52. Vegas has no other points, no time
+    /// penalty or bonus, and no floor at zero.
+    static let vegasPerFoundationCard = 5
+
+    /// The score a new deal starts with.
+    static func startingScore(for mode: ScoringMode) -> Int {
+        switch mode {
+        case .standard: 0
+        case .vegas: vegasStartingScore
+        }
+    }
+
+    /// The Vegas change for moving a card from `source` to `target`.
+    static func vegasChange(from source: CardSource, to target: DropTarget) -> Int {
+        if case .foundation = target { return vegasPerFoundationCard }
+        if case .foundation = source { return -vegasPerFoundationCard }
+        return 0
+    }
 }
