@@ -2,7 +2,7 @@
 
 # Solitaire
 
-A native SwiftUI Klondike game. It includes Draw 1 and Draw 3 modes, drag-and-drop stacks, tap-to-auto-place, standard scoring, undo history, saved games, a timer, stuck detection that also notices when the only moves left go in circles, and win presentation.
+A native SwiftUI Klondike game. It includes Draw 1 and Draw 3 modes, drag-and-drop stacks, tap-to-auto-place, hints, auto-complete, standard scoring, undo history, saved games, a timer, stuck detection that also notices when the only moves left go in circles, and win presentation.
 
 ## Scoring
 
@@ -19,6 +19,12 @@ Scoring follows the standard rules of classic Windows Solitaire (`Solitaire/Mode
 | Every 10 seconds of play | −2 |
 
 The score never drops below zero. Undo takes back a move's points but not the time penalty. Winning in more than 30 seconds adds a time bonus of 700,000 divided by the seconds taken.
+
+## Hints and auto-complete
+
+Tap the Hint button (lightbulb icon) in the toolbar for one useful move. Hints prefer safe foundation plays and moves that uncover hidden cards. They suggest drawing or recycling the stock only when the deck helps, can find setups that take several moves, and avoid moves that just go in circles. The board shows rings around the card to move and where it goes (or around the stock, or the column whose top card to turn over), with a light haptic tap. The rings fade after about 3 seconds. VoiceOver reads each hint aloud, such as "Hint: Draw from stock" or "Hint: Turn over the top card in Column 3". When no move helps, an alert titled "No useful moves left" offers to undo a move or start a new deal. The Hint button is disabled after a win and while auto-complete runs.
+
+Once every remaining card is face up on the tableau and can go straight to the foundations, an Auto-Complete button (sparkles icon) appears below the board. Tapping it plays the cards to the foundations one at a time, lowest rank first, until the game is won. With Reduce Motion on, the cards move without animation. Undo or starting a new game stops auto-complete.
 
 ## Apple platform support
 
@@ -60,7 +66,7 @@ The support page and privacy policy for App Store Connect are published with Git
 
 ## Structure
 
-- `Solitaire/Models`: cards, game state, rules, scoring, undo, persistence, and timing.
+- `Solitaire/Models`: cards, game state, rules, scoring, hints, undo, persistence, and timing.
 - `Solitaire/Views`: adaptive app shell, board layout, gestures, cards, and controls.
 - `Solitaire/Resources`: the Icon Composer app icon (`AppIcon.icon`; open it in Icon Composer to edit), colors, and the privacy manifest.
 - `SolitaireTests`: rule and state-restoration tests.
