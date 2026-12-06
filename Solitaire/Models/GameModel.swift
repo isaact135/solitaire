@@ -114,8 +114,9 @@ final class GameModel {
         scoreAfterTimePenalty(elapsed: elapsed(at: instant)).score
     }
 
-    func newGame(drawCount requestedDrawCount: DrawCount? = nil) {
+    func newGame(drawCount requestedDrawCount: DrawCount? = nil, scoring requestedScoring: ScoringMode? = nil) {
         let drawCount = requestedDrawCount ?? game.drawCount
+        let scoring = requestedScoring ?? game.scoring
         var deck = Card.deck.shuffled()
         var tableau = Array(repeating: [Card](), count: 7)
 
@@ -133,9 +134,10 @@ final class GameModel {
             foundations: [[], [], [], []],
             tableau: tableau,
             drawCount: drawCount,
-            score: 0,
+            score: Scoring.startingScore(for: scoring),
             moves: 0,
-            elapsed: 0
+            elapsed: 0,
+            scoring: scoring
         )
         history.removeAll()
         startedAt = nil
@@ -168,8 +170,10 @@ final class GameModel {
                 game.stock.append(faceDownCard)
             }
             game.recycles += 1
-            let penalty = Scoring.recyclePenalty(forRecycle: game.recycles, drawCount: game.drawCount)
-            game.score = max(0, game.score - penalty)
+            if game.scoring == .standard {
+                let penalty = Scoring.recyclePenalty(forRecycle: game.recycles, drawCount: game.drawCount)
+                game.score = max(0, game.score - penalty)
+            }
         } else {
             for _ in 0..<game.drawCount.rawValue where !game.stock.isEmpty {
                 var card = game.stock.removeLast()
@@ -258,22 +262,31 @@ final class GameModel {
             game.tableau[column].append(contentsOf: cards)
         }
 
+        var turnedOver = false
         if case let .tableau(column, _) = source,
            let lastIndex = game.tableau[column].indices.last,
            !game.tableau[column][lastIndex].isFaceUp {
             game.tableau[column][lastIndex].isFaceUp = true
-            game.score += Scoring.turnOver
+            turnedOver = true
         }
 
-        if case .foundation = source {
-            game.score += Scoring.foundationToTableau
-        } else if case .foundation = target {
-            game.score += Scoring.toFoundation
-        } else if case .waste = source {
-            game.score += Scoring.wasteToTableau
+        switch game.scoring {
+        case .standard:
+            if turnedOver {
+                game.score += Scoring.turnOver
+            }
+            if case .foundation = source {
+                game.score += Scoring.foundationToTableau
+            } else if case .foundation = target {
+                game.score += Scoring.toFoundation
+            } else if case .waste = source {
+                game.score += Scoring.wasteToTableau
+            }
+            game.score = max(0, game.score)
+        case .vegas:
+            game.score += Scoring.vegasChange(from: source, to: target)
         }
 
-        game.score = max(0, game.score)
         game.moves += 1
         finishMutation()
         return true
@@ -290,7 +303,9 @@ final class GameModel {
                 startTimer()
                 chargeTimePenalty()
                 game.tableau[column][index].isFaceUp = true
-                game.score += Scoring.turnOver
+                if game.scoring == .standard {
+                    game.score += Scoring.turnOver
+                }
                 game.moves += 1
                 finishMutation()
                 return
@@ -580,9 +595,11 @@ final class GameModel {
     }
 
     /// The score, and how many penalty periods it has paid for, once the
-    /// penalty for `elapsed` seconds of play is taken off. The score never
-    /// drops below zero.
+    /// penalty for `elapsed` seconds of play is taken off. The standard score
+    /// never drops below zero.
     private func scoreAfterTimePenalty(elapsed: TimeInterval) -> (score: Int, periods: Int) {
+        // Vegas has no time penalty, and its score can be negative.
+        guard game.scoring == .standard else { return (game.score, game.timePenaltiesCharged) }
         let periods = Int(elapsed / Scoring.timePenaltyInterval)
         let uncharged = periods - game.timePenaltiesCharged
         guard uncharged > 0 else { return (game.score, game.timePenaltiesCharged) }
@@ -604,8 +621,10 @@ final class GameModel {
                 startedAt = nil
             }
             chargeTimePenalty()
-            game.timeBonus = Scoring.timeBonus(elapsed: game.elapsed)
-            game.score += game.timeBonus
+            if game.scoring == .standard {
+                game.timeBonus = Scoring.timeBonus(elapsed: game.elapsed)
+                game.score += game.timeBonus
+            }
         }
         persist()
     }
