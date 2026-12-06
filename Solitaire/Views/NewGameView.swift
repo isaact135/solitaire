@@ -6,13 +6,17 @@ struct NewGameView: View {
     let deal: (DrawCount, ScoringMode) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var drawCount: DrawCount
     @State private var scoring: ScoringMode
     /// The sheet height that shows every option without scrolling, measured
     /// from the form. Nil until the form has been laid out.
     @State private var fittedHeight: CGFloat?
     @State private var detent: PresentationDetent = .medium
-    @State private var safeArea = EdgeInsets()
+    /// Where the options and the Deal button's bar sit on screen, so the
+    /// button can line up with the options.
+    @State private var optionsFrame: CGRect?
+    @State private var barFrame: CGRect?
 
     init(
         initialDrawCount: DrawCount,
@@ -35,7 +39,7 @@ struct NewGameView: View {
                             Text(count.title).tag(count)
                         }
                     }
-                    .modifier(AdaptivePickerStyle())
+                    .modifier(AdaptivePickerStyle { optionsFrame = $0 })
                 } footer: {
                     Text("Draw 1 is more relaxed. Draw 3 follows traditional Klondike rules.")
                 }
@@ -62,7 +66,6 @@ struct NewGameView: View {
                     detent = .height(height)
                 }
             }
-            .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { safeArea = $0 }
             // Pinned below the form so it stays in view when the options
             // don't fit, as in landscape or at large text sizes.
             .safeAreaBar(edge: .bottom) {
@@ -78,12 +81,13 @@ struct NewGameView: View {
                 .tint(GameTheme.accent)
                 .foregroundStyle(GameTheme.ink)
                 .controlSize(.large)
-                // The form centres its rows on the screen even when the
-                // safe area is wider on one side, as next to the camera in
-                // landscape, so the button matches it.
-                .padding(.leading, 32 + max(safeArea.leading, safeArea.trailing) - safeArea.leading)
-                .padding(.trailing, 32 + max(safeArea.leading, safeArea.trailing) - safeArea.trailing)
+                // The bar's safe area isn't quite the form's when one side's
+                // inset is wider, so the button is lined up with the options
+                // directly rather than with a fixed margin.
+                .padding(.leading, buttonInsets.leading)
+                .padding(.trailing, buttonInsets.trailing)
                 .padding(.vertical, 12)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { barFrame = $0 }
             }
             .navigationTitle("New Game")
             .navigationBarTitleDisplayMode(.inline)
@@ -100,6 +104,19 @@ struct NewGameView: View {
         .presentationDragIndicator(.visible)
     }
 
+    /// Insets that line the Deal button's edges up with the options above
+    /// it, or a plain 32-point margin until both have been measured. At
+    /// accessibility text sizes the options are rows, which aren't measured.
+    private var buttonInsets: (leading: CGFloat, trailing: CGFloat) {
+        let fallback: (leading: CGFloat, trailing: CGFloat) = (32, 32)
+        guard !dynamicTypeSize.isAccessibilitySize, let optionsFrame, let barFrame, barFrame.width > 0 else { return fallback }
+        let leading = optionsFrame.minX - barFrame.minX
+        let trailing = barFrame.maxX - optionsFrame.maxX
+        let limit = barFrame.width / 3
+        guard (0...limit).contains(leading), (0...limit).contains(trailing) else { return fallback }
+        return (leading, trailing)
+    }
+
     private var detents: Set<PresentationDetent> {
         guard let fittedHeight else { return [.medium, .large] }
         return [.height(fittedHeight), .large]
@@ -108,14 +125,22 @@ struct NewGameView: View {
 
 /// Segmented at standard text sizes. At accessibility sizes a segmented
 /// control doesn't grow with the text, so the choices become rows.
+/// `onSegmentedFrame` reports where the segmented control sits on screen.
+/// Rows aren't measured: a modifier on an inline picker breaks its rows.
 private struct AdaptivePickerStyle: ViewModifier {
+    var onSegmentedFrame: ((CGRect) -> Void)?
+
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     func body(content: Content) -> some View {
         if dynamicTypeSize.isAccessibilitySize {
             content.pickerStyle(.inline)
         } else {
-            content.pickerStyle(.segmented)
+            content
+                .pickerStyle(.segmented)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                    onSegmentedFrame?(frame)
+                }
         }
     }
 }
