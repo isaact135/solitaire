@@ -47,10 +47,19 @@ struct GameStatsBar: View {
         Stat(value: model.game.moves, unit: model.game.moves == 1 ? "move" : "moves", label: "Moves")
     }
 
-    /// The score loses 2 points every 10 seconds, so it's read at each tick.
+    /// The standard score loses 2 points every 10 seconds, so it's read at
+    /// each tick. A Vegas score shows as dollars, such as "-$52".
     private var score: some View {
         let score = model.score()
-        return Stat(value: score, unit: score == 1 ? "point" : "points", label: "Score")
+        let mode = model.game.scoring
+        let parts = ScoreFormat.parts(score, mode: mode)
+        return Stat(
+            value: score,
+            number: parts.number,
+            unit: parts.unit,
+            spokenValue: ScoreFormat.spokenValue(score, mode: mode),
+            label: "Score"
+        )
     }
 
     private var clock: some View {
@@ -85,28 +94,49 @@ private struct ClockDigits: View {
 }
 
 private struct Stat: View {
+    /// Drives the numeric transition.
     let value: Int
-    let unit: String
+    /// The visible number, such as "42" or "-$52".
+    let number: String
+    /// The dimmed word after the number, if any.
+    let unit: String?
+    let spokenValue: String
     let label: LocalizedStringKey
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    init(value: Int, number: String, unit: String?, spokenValue: String, label: LocalizedStringKey) {
+        self.value = value
+        self.number = number
+        self.unit = unit
+        self.spokenValue = spokenValue
+        self.label = label
+    }
+
+    /// A plain count, such as moves: the number, then its unit.
+    init(value: Int, unit: String, label: LocalizedStringKey) {
+        let number = value.formatted()
+        self.init(value: value, number: number, unit: unit, spokenValue: number, label: label)
+    }
+
     var body: some View {
         HStack(spacing: 4) {
-            Text(value, format: .number)
+            Text(number)
                 .fontWeight(.semibold)
                 .monospacedDigit()
                 .foregroundStyle(GameTheme.tableForeground)
                 .contentTransition(reduceMotion ? .identity : .numericText(value: Double(value)))
                 .animation(reduceMotion ? nil : .snappy, value: value)
-            Text(unit)
-                .foregroundStyle(GameTheme.tableForeground.opacity(0.65))
+            if let unit {
+                Text(unit)
+                    .foregroundStyle(GameTheme.tableForeground.opacity(0.65))
+            }
         }
         .lineLimit(1)
         .minimumScaleFactor(0.75)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(label))
-        .accessibilityValue(Text(value, format: .number))
+        .accessibilityValue(Text(spokenValue))
     }
 }
 

@@ -72,7 +72,7 @@ struct GameView: View {
                     } label: {
                         Label("New Game", systemImage: "plus")
                     }
-                    .accessibilityHint("Choose a draw mode and deal a new game")
+                    .accessibilityHint("Choose a draw mode and scoring, then deal a new game")
                 }
             }
         }
@@ -81,13 +81,16 @@ struct GameView: View {
         .sensoryFeedback(.selection, trigger: hintTrigger)
         .sensoryFeedback(.success, trigger: model.hasWon) { _, hasWon in hasWon }
         .sheet(isPresented: $showNewGame) {
-            NewGameView(initialDrawCount: model.game.drawCount) { drawCount in
-                startNewGame(drawCount: drawCount)
+            NewGameView(
+                initialDrawCount: model.game.drawCount,
+                initialScoring: model.game.scoring
+            ) { drawCount, scoring in
+                startNewGame(drawCount: drawCount, scoring: scoring)
             }
         }
         .sheet(isPresented: $showWin) {
             WinView(model: model) {
-                startNewGame(drawCount: model.game.drawCount)
+                startNewGame(drawCount: model.game.drawCount, scoring: model.game.scoring)
             }
             .presentationDetents([.medium])
             .presentationDragIndicator(.visible)
@@ -95,7 +98,9 @@ struct GameView: View {
         .alert("No useful moves left", isPresented: $showStuck) {
             Button("Undo Move", action: model.undo)
                 .disabled(!model.canUndo)
-            Button("New Deal") { startNewGame(drawCount: model.game.drawCount) }
+            Button("New Deal") {
+                startNewGame(drawCount: model.game.drawCount, scoring: model.game.scoring)
+            }
             Button("Keep Looking", role: .cancel) {}
         } message: {
             Text(
@@ -145,14 +150,14 @@ struct GameView: View {
         }
     }
 
-    private func startNewGame(drawCount: DrawCount) {
+    private func startNewGame(drawCount: DrawCount, scoring: ScoringMode) {
         clearHint()
         cancelAutoComplete()
         showNewGame = false
         showWin = false
         showStuck = false
         isStuck = false
-        model.newGame(drawCount: drawCount)
+        model.newGame(drawCount: drawCount, scoring: scoring)
     }
 
     private func requestHint() {
