@@ -49,7 +49,10 @@
     <p>Yes. On iPhone Duo, when the phone is half open, the board splits around the fold so no card sits on the crease.</p>
 
     <h2>Scoring</h2>
-    <p>Solitaire uses the standard scoring from classic Windows Solitaire.</p>
+    <p>Choose Standard or Vegas scoring when you start a new game. The app remembers your choice for the next deal.</p>
+
+    <h3>Standard</h3>
+    <p>Standard scoring follows classic Windows Solitaire.</p>
     <table>
       <thead>
         <tr><th>Action</th><th>Points</th></tr>
@@ -65,6 +68,20 @@
       </tbody>
     </table>
     <p>The score never drops below zero. Undo takes back a move’s points, but not the time. Winning in more than 30 seconds adds a time bonus of 700,000 divided by the seconds taken.</p>
+
+    <h3>Vegas</h3>
+    <p>Vegas scoring tracks each deal in play dollars (no real money is involved).</p>
+    <table>
+      <thead>
+        <tr><th>Action</th><th>Score</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Start of a new deal</td><td>−$52</td></tr>
+        <tr><td>A card to a foundation</td><td>+$5</td></tr>
+        <tr><td>A foundation card back to a column</td><td>−$5</td></tr>
+      </tbody>
+    </table>
+    <p>Nothing else changes the score: there is no time penalty, no time bonus, and no limit on passes through the deck. The score can stay below zero, undo restores the previous amount, and winning a deal ends at $208. Each deal starts fresh at −$52.</p>
 
     <h2>Requirements</h2>
     <p>An iPhone with iOS 26 or later.</p>

@@ -49,7 +49,7 @@ struct NewGameView: View {
                     .modifier(AdaptivePickerStyle())
                 } footer: {
                     // A word joiner keeps "-$52" on one line.
-                    Text("Vegas starts at -\u{2060}$52 and pays $5 for each card on a foundation.")
+                    Text("Vegas starts at -\u{2060}$52 and adds $5 per card on a foundation.")
                 }
             }
             // Opens the sheet tall enough to show every option above the

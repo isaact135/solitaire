@@ -61,7 +61,7 @@ These declarations are for the China mainland storefront.
 Classic Klondike with Draw 1 or Draw 3, standard scoring with a time bonus, and a heads-up when you run out of useful moves. No ads, no tracking, no internet needed.
 ```
 
-**Description** (1,114 of 4,000 characters):
+**Description** (1,246 of 4,000 characters):
 
 ```
 Classic Klondike solitaire, made for iPhone. Build each suit from ace to king on a green felt table, at your own pace.
@@ -75,8 +75,8 @@ PLAY YOUR WAY
 KNOWS WHEN YOU'RE STUCK
 When no move can turn over another card or play one from the deck, the game lets you know, even when the only moves left go in circles. Undo, deal again or keep looking.
 
-STANDARD SCORING
-Earn points for building the foundations and turning over cards, lose some for taking cards back or going through the deck again, and earn a time bonus when you win. The faster you finish, the bigger the bonus.
+STANDARD AND VEGAS SCORING
+In Standard scoring, earn points for building the foundations and turning over cards, lose some for taking cards back or going through the deck again, and earn a time bonus when you finish fast. Or switch to Vegas scoring to start each deal at -$52 and add $5 per card on a foundation—just a play score, with no real money involved.
 
 MADE FOR iPHONE
 • Portrait and landscape layouts that fit your screen

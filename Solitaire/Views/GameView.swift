@@ -72,7 +72,7 @@ struct GameView: View {
                     } label: {
                         Label("New Game", systemImage: "plus")
                     }
-                    .accessibilityHint("Choose a draw mode and scoring, then deal a new game")
+                    .accessibilityHint("Choose draw and scoring options, then deal a new game")
                 }
             }
         }

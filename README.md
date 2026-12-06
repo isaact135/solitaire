@@ -2,11 +2,15 @@
 
 # Solitaire
 
-A native SwiftUI Klondike game. It includes Draw 1 and Draw 3 modes, drag-and-drop stacks, tap-to-auto-place, hints, auto-complete, standard scoring, undo history, saved games, a timer, stuck detection that also notices when the only moves left go in circles, and win presentation.
+A native SwiftUI Klondike game. It includes Draw 1 and Draw 3 modes, drag-and-drop stacks, tap-to-auto-place, hints, auto-complete, standard and Vegas scoring, undo history, saved games, a timer, stuck detection that also notices when the only moves left go in circles, and win presentation.
 
 ## Scoring
 
-Scoring follows the standard rules of classic Windows Solitaire (`Solitaire/Models/Scoring.swift`):
+Choose Standard or Vegas scoring in the New Game sheet (`Solitaire/Models/Scoring.swift`). The app remembers your choice for the next deal.
+
+### Standard
+
+Standard scoring follows the rules of classic Windows Solitaire:
 
 | Action | Points |
 | --- | --- |
@@ -19,6 +23,10 @@ Scoring follows the standard rules of classic Windows Solitaire (`Solitaire/Mode
 | Every 10 seconds of play | −2 |
 
 The score never drops below zero. Undo takes back a move's points but not the time penalty. Winning in more than 30 seconds adds a time bonus of 700,000 divided by the seconds taken.
+
+### Vegas
+
+Each Vegas deal starts fresh at −$52 (play score only, not real money). Moving a card to a foundation adds $5, and taking one back off a foundation subtracts $5. Nothing else changes the score—there is no time penalty, no time bonus, no limit on passes through the deck, and the score can stay below zero. Undo restores the previous amount, and winning a deal ends at $208.
 
 ## Hints and auto-complete
 
