@@ -8,6 +8,7 @@ struct BoardEntry: Identifiable {
     let source: CardSource?
     let isStock: Bool
     let isInteractive: Bool
+    let showsShadow: Bool
 
     var id: String { card.id }
 }
@@ -22,6 +23,7 @@ struct BoardLayout {
     let wasteFrame: CGRect
     let foundationFrames: [CGRect]
     let tableauFrames: [CGRect]
+    let topTableauFrames: [CGRect]
     let entries: [BoardEntry]
     let height: CGFloat
 
@@ -44,7 +46,8 @@ struct BoardLayout {
         // and just their rank when a column has to close up.
         let roomyUpOffset = max(14, cardWidth * 0.46)
         let tightUpOffset = max(14, cardWidth * 0.28)
-        let fanOffset = max(7, cardWidth * 0.18)
+        // Wide enough to leave the covered cards' top-left index (0.285 * cardWidth) uncovered.
+        let fanOffset = max(7, cardWidth * 0.30)
 
         self.cardWidth = cardWidth
         self.cardSize = cardSize
@@ -61,6 +64,7 @@ struct BoardLayout {
 
         var entries: [BoardEntry] = []
         var tableauFrames: [CGRect] = []
+        var topTableauFrames: [CGRect] = []
         var maximumTableauHeight = cardHeight
 
         let visibleStock = game.stock.suffix(3)
@@ -71,34 +75,59 @@ struct BoardLayout {
                 zIndex: offset,
                 source: nil,
                 isStock: true,
-                isInteractive: offset == visibleStock.count - 1
+                isInteractive: offset == visibleStock.count - 1,
+                showsShadow: offset == 0
             ))
         }
 
-        let fanCount = game.drawCount == .one ? 1 : min(3, game.waste.count)
-        let visibleWaste = game.waste.suffix(fanCount)
-        for (offset, card) in visibleWaste.enumerated() {
-            let isTop = offset == visibleWaste.count - 1
-            entries.append(BoardEntry(
-                card: card,
-                origin: CGPoint(x: wasteFrame.minX + CGFloat(offset) * fanOffset, y: 0),
-                zIndex: 20 + offset,
-                source: isTop ? .waste : nil,
-                isStock: false,
-                isInteractive: isTop
-            ))
+        if game.drawCount == .one {
+            // Keep the card beneath the top waste card in the hierarchy so
+            // dragging the top card reveals it immediately.
+            let visibleWaste = game.waste.suffix(2)
+            for (offset, card) in visibleWaste.enumerated() {
+                let isTop = offset == visibleWaste.count - 1
+                entries.append(BoardEntry(
+                    card: card,
+                    origin: wasteFrame.origin,
+                    zIndex: 20 + offset,
+                    source: isTop ? .waste : nil,
+                    isStock: false,
+                    isInteractive: isTop,
+                    showsShadow: offset == 0
+                ))
+            }
+        } else {
+            let visibleWaste = game.waste.suffix(min(3, game.waste.count))
+            for (offset, card) in visibleWaste.enumerated() {
+                let isTop = offset == visibleWaste.count - 1
+                entries.append(BoardEntry(
+                    card: card,
+                    origin: CGPoint(x: wasteFrame.minX + CGFloat(offset) * fanOffset, y: 0),
+                    zIndex: 20 + offset,
+                    source: isTop ? .waste : nil,
+                    isStock: false,
+                    isInteractive: isTop,
+                    showsShadow: true
+                ))
+            }
         }
 
         for (foundation, pile) in game.foundations.enumerated() {
-            guard let card = pile.last else { continue }
-            entries.append(BoardEntry(
-                card: card,
-                origin: foundationFrames[foundation].origin,
-                zIndex: 40 + foundation,
-                source: .foundation(foundation),
-                isStock: false,
-                isInteractive: true
-            ))
+            // Keep the underlying card so dragging off a foundation doesn't
+            // expose blank felt.
+            let visibleFoundation = pile.suffix(2)
+            for (offset, card) in visibleFoundation.enumerated() {
+                let isTop = offset == visibleFoundation.count - 1
+                entries.append(BoardEntry(
+                    card: card,
+                    origin: foundationFrames[foundation].origin,
+                    zIndex: 40 + foundation * 2 + offset,
+                    source: isTop ? .foundation(foundation) : nil,
+                    isStock: false,
+                    isInteractive: isTop,
+                    showsShadow: offset == 0
+                ))
+            }
         }
 
         for (column, pile) in game.tableau.enumerated() {
@@ -110,15 +139,19 @@ struct BoardLayout {
                 ? min(roomyUpOffset, max(tightUpOffset, room / coveredUp))
                 : roomyUpOffset
             var yOffset: CGFloat = 0
+            var lastOrigin = CGPoint(x: x(for: column), y: tableauY)
             for (index, card) in pile.enumerated() {
                 let isTop = index == pile.count - 1
+                let origin = CGPoint(x: x(for: column), y: tableauY + yOffset)
+                lastOrigin = origin
                 entries.append(BoardEntry(
                     card: card,
-                    origin: CGPoint(x: x(for: column), y: tableauY + yOffset),
+                    origin: origin,
                     zIndex: 100 + column * 30 + index,
                     source: .tableau(column: column, index: index),
                     isStock: false,
-                    isInteractive: isTop || Self.isValidRun(Array(pile[index...]))
+                    isInteractive: isTop || Card.isValidRun(Array(pile[index...])),
+                    showsShadow: true
                 ))
                 yOffset += card.isFaceUp ? upOffset : downOffset
             }
@@ -131,9 +164,11 @@ struct BoardLayout {
                 width: cardWidth,
                 height: pileHeight
             ))
+            topTableauFrames.append(CGRect(origin: lastOrigin, size: cardSize))
         }
 
         self.tableauFrames = tableauFrames
+        self.topTableauFrames = topTableauFrames
         self.entries = entries
         self.height = tableauY + maximumTableauHeight + 4
     }
@@ -146,15 +181,6 @@ struct BoardLayout {
     static func cardWidth(forWidth width: CGFloat) -> CGFloat {
         let spacing = max(2, min(12, width * spacingRatio))
         return min(112, max(1, (width - spacing * 6) / 7))
-    }
-
-    private static func isValidRun(_ cards: [Card]) -> Bool {
-        guard let first = cards.first, first.isFaceUp else { return false }
-        return cards.dropFirst().enumerated().allSatisfy { offset, card in
-            let previous = cards[offset]
-            return card.isFaceUp && previous.suit.isRed != card.suit.isRed
-                && previous.rank == card.rank + 1
-        }
     }
 
     func dropTarget(

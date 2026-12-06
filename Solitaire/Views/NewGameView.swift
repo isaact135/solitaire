@@ -30,12 +30,12 @@ struct NewGameView: View {
                 Section {
                     Button {
                         deal(drawCount)
-                        dismiss()
                     } label: {
                         Label("Deal Cards", systemImage: "rectangle.stack.fill")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.glassProminent)
+                    .tint(GameTheme.accent)
                     .foregroundStyle(GameTheme.ink)
                     .controlSize(.large)
                     .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
@@ -47,12 +47,12 @@ struct NewGameView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", role: .cancel) { dismiss() }
+                        .tint(.primary)
                 }
             }
         }
         .presentationDetents([.medium])
         .presentationDragIndicator(.visible)
-        .tint(GameTheme.accent)
     }
 }
 
@@ -87,6 +87,7 @@ struct WinView: View {
                 .font(.system(size: compact ? 40 : 64))
                 .foregroundStyle(GameTheme.accent)
                 .symbolEffect(.bounce, options: .nonRepeating)
+                .accessibilityHidden(true)
 
             gap(compact ? 12 : 22)
 
@@ -121,6 +122,7 @@ struct WinView: View {
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.glassProminent)
+            .foregroundStyle(GameTheme.ink)
             .controlSize(.large)
             .padding(.horizontal, 28)
 

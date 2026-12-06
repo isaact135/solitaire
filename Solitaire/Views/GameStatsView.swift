@@ -7,27 +7,40 @@ struct GameStatsBar: View {
     let placement: BoardPlacement
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            ViewThatFits(in: .horizontal) {
+        if model.isTimerRunning {
+            TimelineView(.periodic(from: .now, by: 1)) { _ in
+                content
+            }
+        } else {
+            content
+        }
+    }
+
+    private var content: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 18) {
+                clock
+                moves
+                score
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                clock
                 HStack(spacing: 18) {
-                    clock(at: context.date)
                     moves
-                    score(at: context.date)
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    clock(at: context.date)
-                    HStack(spacing: 18) {
-                        moves
-                        score(at: context.date)
-                    }
+                    score
                 }
             }
-            .font(.subheadline)
-            .frame(width: placement.leadingWidth, alignment: .leading)
-            .padding(.leading, placement.originX)
-            .padding(.top, 6)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                clock
+                moves
+                score
+            }
         }
+        .font(.subheadline)
+        .frame(width: placement.leadingWidth, alignment: .leading)
+        .padding(.leading, placement.originX)
+        .padding(.top, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var moves: some View {
@@ -35,18 +48,18 @@ struct GameStatsBar: View {
     }
 
     /// The score loses 2 points every 10 seconds, so it's read at each tick.
-    private func score(at date: Date) -> some View {
-        let score = model.score(at: date)
+    private var score: some View {
+        let score = model.score()
         return Stat(value: score, unit: score == 1 ? "point" : "points", label: "Score")
     }
 
-    private func clock(at date: Date) -> some View {
+    private var clock: some View {
         HStack(spacing: 5) {
             Image(systemName: "timer")
                 .foregroundStyle(GameTheme.accent)
                 .accessibilityHidden(true)
             ClockDigits(
-                elapsed: model.elapsed(at: date),
+                elapsed: model.elapsed(),
                 hasStarted: model.hasStarted,
                 font: .subheadline.weight(.semibold)
             )
@@ -90,6 +103,7 @@ private struct Stat: View {
                 .foregroundStyle(GameTheme.tableForeground.opacity(0.65))
         }
         .lineLimit(1)
+        .minimumScaleFactor(0.75)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(label))
         .accessibilityValue(Text(value, format: .number))

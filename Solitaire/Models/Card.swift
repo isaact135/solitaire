@@ -57,6 +57,15 @@ struct Card: Identifiable, Codable, Hashable, Sendable {
             (1...13).map { Card(suit: suit, rank: $0) }
         }
     }
+
+    static func isValidRun(_ cards: [Card]) -> Bool {
+        guard let first = cards.first, first.isFaceUp else { return false }
+        return cards.dropFirst().enumerated().allSatisfy { offset, card in
+            let previous = cards[offset]
+            return card.isFaceUp && previous.suit.isRed != card.suit.isRed
+                && previous.rank == card.rank + 1
+        }
+    }
 }
 
 enum DrawCount: Int, Codable, CaseIterable, Identifiable, Sendable {
@@ -84,7 +93,29 @@ struct GameSnapshot: Codable, Equatable, Sendable {
     var timeBonus = 0
 }
 
+struct BoardState: Equatable, Sendable {
+    var stock: [Card]
+    var waste: [Card]
+    var foundations: [[Card]]
+    var tableau: [[Card]]
+    var drawCount: DrawCount
+}
+
 extension GameSnapshot {
+    var boardState: BoardState {
+        BoardState(
+            stock: stock,
+            waste: waste,
+            foundations: foundations,
+            tableau: tableau,
+            drawCount: drawCount
+        )
+    }
+
+    var onlyFaceUpCardsLeft: Bool {
+        stock.isEmpty && waste.isEmpty && tableau.allSatisfy { $0.allSatisfy(\.isFaceUp) }
+    }
+
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         stock = try container.decode([Card].self, forKey: .stock)
@@ -113,4 +144,11 @@ enum CardSource: Hashable, Sendable {
 enum DropTarget: Hashable, Sendable {
     case foundation(Int)
     case tableau(Int)
+}
+
+enum MoveHint: Equatable, Sendable {
+    case move(source: CardSource, target: DropTarget)
+    case flip(column: Int, index: Int)
+    case drawFromStock
+    case recycleWaste
 }

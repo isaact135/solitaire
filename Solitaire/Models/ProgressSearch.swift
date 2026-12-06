@@ -10,6 +10,21 @@ extension GameSnapshot {
         ProgressSearch(self).canMakeProgress(limit: limit)
     }
 
+    /// The first board move on a shortest sequence that turns over a hidden
+    /// card, clears an all-face-up board, or makes a reachable deck card
+    /// playable. Returns `nil` when no board move makes progress (or if the
+    /// search hits `limit` or is cancelled).
+    func firstProgressMove(limit: Int = 100_000) -> MoveHint? {
+        ProgressSearch(self).firstProgressMove(limit: limit)
+    }
+
+    /// Whether drawing or recycling can bring a card to the top of the waste
+    /// that can immediately be placed on the current board.
+    func hasPlayableReachableDeckCard() -> Bool {
+        let search = ProgressSearch(self)
+        return search.hasPlayableDeckCard
+    }
+
     /// The cards drawing can bring to the top of the waste. Until a card leaves
     /// the deck, every pass after a recycle draws the same cards.
     fileprivate func reachableDeckCards() -> [Card] {
@@ -48,6 +63,8 @@ private struct ProgressSearch {
     private let hasHiddenTopCard: Bool
     private let startColumns: [[UInt8]]
     private let startFoundations: [UInt8]
+    private let foundationSlots: [Int]
+    private let firstEmptyFoundation: Int?
 
     init(_ game: GameSnapshot) {
         let hiddenCounts = game.tableau.map { pile in pile.prefix { !$0.isFaceUp }.count }
@@ -55,8 +72,13 @@ private struct ProgressSearch {
             pile.dropFirst(hiddenCount).map(\.code)
         }
         var foundations: [UInt8] = [0, 0, 0, 0]
-        for card in game.foundations.compactMap(\.last).map(\.code) {
-            foundations[card.suit] = max(foundations[card.suit], card.rank)
+        var foundationSlots = [-1, -1, -1, -1]
+        for (slot, pile) in game.foundations.enumerated() {
+            guard let card = pile.last?.code else { continue }
+            if card.rank >= foundations[card.suit] {
+                foundations[card.suit] = card.rank
+                foundationSlots[card.suit] = slot
+            }
         }
 
         self.hiddenCounts = hiddenCounts
@@ -66,6 +88,12 @@ private struct ProgressSearch {
         hasHiddenTopCard = zip(columns, hiddenCounts).contains { $0.isEmpty && $1 > 0 }
         startColumns = columns
         startFoundations = foundations
+        self.foundationSlots = foundationSlots
+        firstEmptyFoundation = game.foundations.firstIndex(where: \.isEmpty)
+    }
+
+    var hasPlayableDeckCard: Bool {
+        deckCards.contains { canPlace($0, startColumns, startFoundations) }
     }
 
     func canMakeProgress(limit: Int) -> Bool {
@@ -91,26 +119,147 @@ private struct ProgressSearch {
         return false
     }
 
-    /// The positions one move away, or nil when a move turns over a hidden card
-    /// or makes room for a deck card.
+    func firstProgressMove(limit: Int) -> MoveHint? {
+        for column in hiddenCounts.indices where startColumns[column].isEmpty && hiddenCounts[column] > 0 {
+            return .flip(column: column, index: hiddenCounts[column] - 1)
+        }
+        if onlyFaceUpCardsLeft, startColumns.allSatisfy(\.isEmpty) { return nil }
+
+        let start = encode(startColumns, startFoundations)
+        var seen: Set<[UInt8]> = [start]
+        var queue: [(position: [UInt8], firstMove: MoveHint)] = []
+
+        for step in initialMoves() {
+            if step.isImmediateProgress { return step.hint }
+            if seen.insert(step.position).inserted {
+                queue.append((step.position, step.hint))
+            }
+        }
+
+        var head = 0
+        while head < queue.count {
+            if head.isMultiple(of: 1_024), Task.isCancelled { return nil }
+            let entry = queue[head]
+            head += 1
+
+            let (columns, foundations) = decode(entry.position)
+            if onlyFaceUpCardsLeft, columns.allSatisfy(\.isEmpty) { return entry.firstMove }
+            if deckCards.contains(where: { canPlace($0, columns, foundations) }) { return entry.firstMove }
+            guard let nextPositions = nextPositions(columns, foundations) else { return entry.firstMove }
+            for next in nextPositions where seen.insert(next).inserted {
+                guard seen.count <= limit else { return nil }
+                queue.append((next, entry.firstMove))
+            }
+        }
+        return nil
+    }
+
+    /// Generates the concrete first moves from the un-permuted start position
+    /// so returned hints always reference the real tableau and foundation indices.
+    private func initialMoves() -> [(hint: MoveHint, position: [UInt8], isImmediateProgress: Bool)] {
+        var moves: [(MoveHint, [UInt8], Bool)] = []
+
+        // Prefer building foundations first, then tableau moves, then foundation pull-downs.
+        for (from, column) in startColumns.enumerated() {
+            guard let card = column.last, startFoundations[card.suit] == card.rank - 1 else { continue }
+            let targetSlot = card.rank == 1 ? firstEmptyFoundation : foundationSlots[card.suit]
+            guard let slot = targetSlot, slot >= 0 else { continue }
+            let hint = MoveHint.move(
+                source: .tableau(column: from, index: hiddenCounts[from] + column.count - 1),
+                target: .foundation(slot)
+            )
+            let uncovers = column.count == 1 && hiddenCounts[from] > 0
+            var next = startColumns
+            next[from].removeLast()
+            var nextFoundations = startFoundations
+            nextFoundations[card.suit] = card.rank
+            let clearsBoard = onlyFaceUpCardsLeft && next.allSatisfy(\.isEmpty)
+            moves.append((hint, encode(next, nextFoundations), uncovers || clearsBoard))
+        }
+
+        for (from, column) in startColumns.enumerated() where !column.isEmpty {
+            for start in runStart(column)..<column.count {
+                var triedEmpty = false
+                for to in startColumns.indices where to != from && canStack(column[start], on: startColumns[to]) {
+                    if startColumns[to].isEmpty {
+                        if start == 0 && hiddenCounts[from] == 0 { continue }
+                        if triedEmpty { continue }
+                        triedEmpty = true
+                    }
+                    let hint = MoveHint.move(
+                        source: .tableau(column: from, index: hiddenCounts[from] + start),
+                        target: .tableau(to)
+                    )
+                    let uncovers = start == 0 && hiddenCounts[from] > 0
+                    var next = startColumns
+                    next[from].removeSubrange(start...)
+                    next[to] += column[start...]
+                    moves.append((hint, encode(next, startFoundations), uncovers))
+                }
+            }
+        }
+
+        for (suit, rank) in startFoundations.enumerated() where rank > 2 {
+            let slot = foundationSlots[suit]
+            guard slot >= 0 else { continue }
+            let card = UInt8(suit << 4) | rank
+            var triedEmpty = false
+            for to in startColumns.indices where canStack(card, on: startColumns[to]) {
+                if startColumns[to].isEmpty {
+                    if triedEmpty { continue }
+                    triedEmpty = true
+                }
+                let hint = MoveHint.move(source: .foundation(slot), target: .tableau(to))
+                var next = startColumns
+                next[to].append(card)
+                var nextFoundations = startFoundations
+                nextFoundations[suit] = rank - 1
+                moves.append((hint, encode(next, nextFoundations), false))
+            }
+        }
+
+        return moves
+    }
+
+    /// The positions one move away, or nil when a move turns over a hidden card.
     private func nextPositions(_ columns: [[UInt8]], _ foundations: [UInt8]) -> [[UInt8]]? {
         var positions: [[UInt8]] = []
+
+        // Added first so the DFS explores foundation pull-downs only after
+        // direct tableau and foundation-building moves. Aces and 2s never help
+        // by coming down: nothing stacks on an Ace, and any opposite-color Ace
+        // can already move straight to its own empty foundation.
+        for (suit, rank) in foundations.enumerated() where rank > 2 {
+            let card = UInt8(suit << 4) | rank
+            var triedEmpty = false
+            for to in columns.indices where canStack(card, on: columns[to]) {
+                if columns[to].isEmpty {
+                    if triedEmpty { continue }
+                    triedEmpty = true
+                }
+                var next = columns
+                next[to].append(card)
+                var nextFoundations = foundations
+                nextFoundations[suit] = rank - 1
+                positions.append(encode(next, nextFoundations))
+            }
+        }
+
         for (from, column) in columns.enumerated() where !column.isEmpty {
             for start in runStart(column)..<column.count {
+                var triedEmpty = false
                 for to in columns.indices where to != from && canStack(column[start], on: columns[to]) {
+                    if columns[to].isEmpty {
+                        if start == 0 && hiddenCounts[from] == 0 { continue }
+                        if triedEmpty { continue }
+                        triedEmpty = true
+                    }
                     if start == 0, hiddenCounts[from] > 0 { return nil }
                     var next = columns
                     next[from].removeSubrange(start...)
                     next[to] += column[start...]
                     positions.append(encode(next, foundations))
                 }
-            }
-        }
-
-        for (suit, rank) in foundations.enumerated() where rank > 0 {
-            let card = UInt8(suit << 4) | rank
-            for to in columns.indices where canStack(card, on: columns[to]) {
-                if bringDown(card, onto: to, columns, foundations, into: &positions) { return nil }
             }
         }
 
@@ -125,45 +274,6 @@ private struct ProgressSearch {
             positions.append(encode(next, nextFoundations))
         }
         return positions
-    }
-
-    /// Brings a card down from its foundation and adds the positions where
-    /// something then covers it: a run from another column, or a card from
-    /// another foundation. Its suit's next card can also come down after it,
-    /// to be covered in turn. Bringing a card down for anything else never
-    /// helps, and any useful one can wait until just before it's covered.
-    /// Answers true when covering it turns over a hidden card or plays a deck card.
-    private func bringDown(
-        _ card: UInt8,
-        onto column: Int,
-        _ columns: [[UInt8]],
-        _ foundations: [UInt8],
-        into positions: inout [[UInt8]]
-    ) -> Bool {
-        var columns = columns
-        columns[column].append(card)
-        var foundations = foundations
-        foundations[card.suit] = card.rank - 1
-
-        if deckCards.contains(where: { canStack($0, on: columns[column]) }) { return true }
-
-        for (from, source) in columns.enumerated() where from != column && !source.isEmpty {
-            for start in runStart(source)..<source.count where canStack(source[start], on: columns[column]) {
-                if start == 0, hiddenCounts[from] > 0 { return true }
-                var next = columns
-                next[from].removeSubrange(start...)
-                next[column] += source[start...]
-                positions.append(encode(next, foundations))
-            }
-        }
-
-        for (suit, rank) in foundations.enumerated() where rank > 0 {
-            let nextCard = UInt8(suit << 4) | rank
-            for to in columns.indices where canStack(nextCard, on: columns[to]) && (to == column || suit == card.suit) {
-                if bringDown(nextCard, onto: to, columns, foundations, into: &positions) { return true }
-            }
-        }
-        return false
     }
 
     private func canPlace(_ card: UInt8, _ columns: [[UInt8]], _ foundations: [UInt8]) -> Bool {

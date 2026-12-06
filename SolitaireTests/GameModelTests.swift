@@ -260,6 +260,36 @@ struct GameModelTests {
         #expect(!model.isStuck)
     }
 
+    @Test func interleavedMultiSuitFoundationPullDownIsProgress() {
+        // 6♥ -> 7♣, 5♥ -> 6♣, 5♠ -> 6♥, 4♥ -> 5♠ makes room for 3♣ from stock.
+        let model = GameModel(snapshot: GameSnapshot(
+            stock: [card(.clubs, 3, faceUp: false)],
+            foundations: [(1...6).map { card(.hearts, $0) }, (1...5).map { card(.spades, $0) }, [], []],
+            tableau: [
+                [card(.diamonds, 9, faceUp: false), card(.clubs, 7)],
+                [card(.diamonds, 10, faceUp: false), card(.clubs, 6)],
+                [], [], [], [], []
+            ],
+            drawCount: .one
+        ))
+        #expect(!model.isStuck)
+    }
+
+    @Test func highFoundationSearchRespectsLimit() {
+        let snapshot = GameSnapshot(
+            stock: [card(.clubs, 13, faceUp: false)],
+            foundations: Suit.allCases.map { suit in (1...10).map { card(suit, $0) } },
+            tableau: [
+                [card(.diamonds, 12, faceUp: false), card(.spades, 11)],
+                [card(.hearts, 12, faceUp: false), card(.clubs, 11)],
+                [], [], [], [], []
+            ],
+            drawCount: .one
+        )
+        // Gives up conservatively once the state budget is hit instead of hanging.
+        #expect(snapshot.canMakeProgress(limit: 200))
+    }
+
     @Test func drawThreeOnlyReachesEveryThirdCard() {
         let stock = [
             card(.diamonds, 4, faceUp: false), card(.hearts, 8, faceUp: false), card(.clubs, 3, faceUp: false)
@@ -415,6 +445,269 @@ struct GameModelTests {
         #expect(GameModel(snapshot: loaded).score() == 42)
     }
 
+    @Test func pauseFlushesSaveToDiskAndRestoresState() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("solitaire-test-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let saveURL = tempDir.appendingPathComponent("save.json")
+
+        let writer = GameModel(loadSaved: true, saveURL: saveURL)
+        writer.drawFromStock()
+        writer.pause()
+
+        #expect(FileManager.default.fileExists(atPath: saveURL.path))
+
+        let reader = GameModel(loadSaved: true, saveURL: saveURL)
+        #expect(reader.game.boardState == writer.game.boardState)
+        #expect(reader.game.moves == 1)
+        #expect(reader.canUndo)
+        #expect(reader.isTimerRunning)
+    }
+
+    @Test func invalidSnapshotsAndCorruptedSavesAreRejected() throws {
+        let validModel = GameModel(loadSaved: false)
+        #expect(GameModel.isValid(validModel.game))
+
+        var negativeTime = validModel.game
+        negativeTime.elapsed = -1
+        #expect(!GameModel.isValid(negativeTime))
+
+        var nanTime = validModel.game
+        nanTime.elapsed = .nan
+        #expect(!GameModel.isValid(nanTime))
+
+        var duplicateCard = validModel.game
+        duplicateCard.stock[0] = duplicateCard.stock[1]
+        #expect(!GameModel.isValid(duplicateCard))
+
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("solitaire-corrupt-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        let saveURL = tempDir.appendingPathComponent("save.json")
+        try Data("not valid json".utf8).write(to: saveURL)
+
+        let recovered = GameModel(loadSaved: true, saveURL: saveURL)
+        #expect(GameModel.isValid(recovered.game))
+        #expect(recovered.game.moves == 0)
+    }
+
+    @Test func scoringCoversWasteFoundationBackAndCombinedFlip() {
+        let model = GameModel(snapshot: GameSnapshot(
+            waste: [card(.hearts, 6)],
+            foundations: [[card(.spades, 1), card(.spades, 2)], [], [], []],
+            tableau: [
+                [card(.clubs, 7)],
+                [card(.diamonds, 9, faceUp: false), card(.spades, 3)],
+                [], [], [], [], []
+            ],
+            score: 20
+        ))
+
+        // Waste to tableau: +5 (25)
+        #expect(model.move(from: .waste, to: .tableau(0)))
+        #expect(model.game.score == 25)
+
+        // Tableau to foundation while flipping hidden card: +10 + 5 (40)
+        #expect(model.move(from: .tableau(column: 1, index: 1), to: .foundation(0)))
+        #expect(model.game.tableau[1][0].isFaceUp)
+        #expect(model.game.score == 40)
+
+        // Foundation back to tableau: -15 (25)
+        let pullDownModel = GameModel(snapshot: GameSnapshot(
+            foundations: [[card(.hearts, 1), card(.hearts, 2)], [], [], []],
+            tableau: [[card(.spades, 3)], [], [], [], [], [], []],
+            score: 20
+        ))
+        #expect(pullDownModel.move(from: .foundation(0), to: .tableau(0)))
+        #expect(pullDownModel.game.score == 5)
+    }
+
+    @Test func movingMultiCardRunPreservesOrderAndFlipsHiddenCard() {
+        let hidden = card(.clubs, 4, faceUp: false)
+        let run = [card(.hearts, 8), card(.spades, 7), card(.diamonds, 6)]
+        let model = GameModel(snapshot: GameSnapshot(
+            tableau: [[hidden] + run, [card(.clubs, 9)], [], [], [], [], []]
+        ))
+
+        #expect(model.move(from: .tableau(column: 0, index: 1), to: .tableau(1)))
+        #expect(model.game.tableau[0].count == 1)
+        #expect(model.game.tableau[0][0].isFaceUp)
+        #expect(model.game.tableau[1].map(\.rank) == [9, 8, 7, 6])
+        #expect(model.game.score == 5)
+    }
+
+    @Test func smartMoveAvoidsAccidentalFoundationPullDownAndEmptyKingBounce() {
+        // Foundation card should not pull down on single tap (drag/action only).
+        let foundationModel = GameModel(snapshot: GameSnapshot(
+            foundations: [[card(.hearts, 1), card(.hearts, 2)], [], [], []],
+            tableau: [[card(.spades, 3)], [], [], [], [], [], []],
+            score: 30
+        ))
+        foundationModel.smartMove(from: .foundation(0))
+        #expect(foundationModel.game.foundations[0].count == 2)
+        #expect(foundationModel.game.score == 30)
+        #expect(foundationModel.game.moves == 0)
+
+        // Base King already on an empty column should not bounce to another empty column.
+        let kingModel = GameModel(snapshot: GameSnapshot(
+            tableau: [[card(.spades, 13), card(.hearts, 12)], [], [], [], [], [], []]
+        ))
+        kingModel.smartMove(from: .tableau(column: 0, index: 0))
+        #expect(kingModel.game.tableau[0].count == 2)
+        #expect(kingModel.game.tableau[1].isEmpty)
+        #expect(kingModel.game.moves == 0)
+
+        // King covering a hidden card SHOULD still move to an empty column.
+        let buriedKingModel = GameModel(snapshot: GameSnapshot(
+            tableau: [[card(.clubs, 2, faceUp: false), card(.spades, 13)], [], [], [], [], [], []]
+        ))
+        buriedKingModel.smartMove(from: .tableau(column: 0, index: 1))
+        #expect(buriedKingModel.game.tableau[0].count == 1)
+        #expect(buriedKingModel.game.tableau[0][0].isFaceUp)
+        #expect(buriedKingModel.game.tableau[1].map(\.rank) == [13])
+    }
+
+    @Test func pauseFreezesTimerWithoutChangingBoardState() async throws {
+        let model = GameModel(snapshot: GameSnapshot(stock: [card(.spades, 1), card(.spades, 2)]))
+        #expect(!model.isTimerRunning)
+
+        model.drawFromStock()
+        #expect(model.isTimerRunning)
+        let boardBeforePause = model.game.boardState
+
+        try await Task.sleep(for: .milliseconds(80))
+        model.pause()
+        #expect(!model.isTimerRunning)
+        #expect(model.game.boardState == boardBeforePause)
+
+        let pausedElapsed = model.elapsed()
+        #expect(pausedElapsed >= 0.05)
+        try await Task.sleep(for: .milliseconds(60))
+        #expect(model.elapsed() == pausedElapsed)
+
+        model.resume()
+        #expect(model.isTimerRunning)
+        try await Task.sleep(for: .milliseconds(60))
+        #expect(model.elapsed() > pausedElapsed)
+    }
+
+    @Test func autoCompleteClearsFaceUpEndgameToWin() {
+        let foundations = Suit.allCases.map { suit in
+            (1...11).map { card(suit, $0) }
+        }
+        let tableau: [[Card]] = [
+            [card(.spades, 13), card(.hearts, 12)],
+            [card(.hearts, 13), card(.spades, 12)],
+            [card(.clubs, 13), card(.diamonds, 12)],
+            [card(.diamonds, 13), card(.clubs, 12)],
+            [], [], []
+        ]
+        let model = GameModel(snapshot: GameSnapshot(foundations: foundations, tableau: tableau))
+        #expect(model.canAutoComplete)
+
+        var steps = 0
+        while let step = model.nextAutoCompleteMove() {
+            #expect(model.move(from: step.source, to: step.target))
+            steps += 1
+        }
+        #expect(steps == 8)
+        #expect(model.hasWon)
+        #expect(!model.canAutoComplete)
+    }
+
+    @Test func hintPrefersSafeFoundationsAndUncoveringHiddenCards() async {
+        // Ace on tableau takes priority over a waste-to-tableau move.
+        let aceModel = GameModel(snapshot: GameSnapshot(
+            waste: [card(.hearts, 6)],
+            tableau: [
+                [card(.clubs, 7)],
+                [card(.spades, 1)],
+                [], [], [], [], []
+            ]
+        ))
+        #expect(await aceModel.findHint() == .move(source: .tableau(column: 1, index: 0), target: .foundation(0)))
+
+        // Uncovering the deeper hidden stack beats uncovering a shallower stack.
+        let hiddenModel = GameModel(snapshot: GameSnapshot(
+            waste: [card(.diamonds, 6)],
+            tableau: [
+                [card(.clubs, 2, faceUp: false), card(.hearts, 6)],
+                [card(.clubs, 3, faceUp: false), card(.clubs, 4, faceUp: false), card(.diamonds, 6)],
+                [card(.spades, 7)],
+                [], [], [], []
+            ]
+        ))
+        #expect(await hiddenModel.findHint() == .move(source: .tableau(column: 1, index: 2), target: .tableau(2)))
+    }
+
+    @Test func hintSuggestsStockOrRecycleOnlyWhenDeckHelps() async {
+        let drawable = GameModel(snapshot: GameSnapshot(
+            stock: [card(.hearts, 6, faceUp: false)],
+            tableau: [[card(.spades, 7)], [], [], [], [], [], []],
+            drawCount: .one
+        ))
+        #expect(await drawable.findHint() == .drawFromStock)
+
+        let recyclable = GameModel(snapshot: GameSnapshot(
+            waste: [card(.hearts, 6), card(.clubs, 2)],
+            tableau: [[card(.spades, 7)], [], [], [], [], [], []],
+            drawCount: .one
+        ))
+        #expect(await recyclable.findHint() == .recycleWaste)
+
+        let stuckDeck = GameModel(snapshot: GameSnapshot(
+            stock: [card(.clubs, 3, faceUp: false)],
+            tableau: [[card(.diamonds, 2, faceUp: false), card(.spades, 9)], [], [], [], [], [], []],
+            drawCount: .one
+        ))
+        #expect(await stuckDeck.findHint() == nil)
+    }
+
+    @Test func hintFindsMultiStepFoundationPullDownAndAvoidsCircles() async {
+        // 5♥ must come down from foundation onto 6♠ so 4♣ in stock becomes playable.
+        let pullDown = GameModel(snapshot: GameSnapshot(
+            stock: [card(.clubs, 4, faceUp: false)],
+            foundations: [(1...5).map { card(.hearts, $0) }, [], [], []],
+            tableau: [[card(.diamonds, 9, faceUp: false), card(.spades, 6)], [], [], [], [], [], []],
+            drawCount: .one
+        ))
+        #expect(await pullDown.findHint() == .move(source: .foundation(0), target: .tableau(0)))
+
+        // Circular back-and-forth tableau moves return nil instead of a useless hint.
+        let circular = GameModel(snapshot: GameSnapshot(
+            tableau: [
+                [card(.diamonds, 2, faceUp: false), card(.spades, 9)],
+                [card(.clubs, 5, faceUp: false), card(.clubs, 9), card(.hearts, 8)],
+                [], [], [], [], []
+            ]
+        ))
+        #expect(await circular.findHint() == nil)
+    }
+
+    @Test func hintClearsOpenColumnForWaitingKingAndFormatsDescription() async {
+        let model = GameModel(snapshot: GameSnapshot(
+            waste: [card(.spades, 13)],
+            tableau: [
+                [card(.hearts, 6)],
+                [card(.clubs, 7)],
+                [card(.diamonds, 4)],
+                [card(.diamonds, 5)],
+                [card(.clubs, 4)],
+                [card(.clubs, 5)],
+                [card(.spades, 4)]
+            ]
+        ))
+        let hint = await model.findHint()
+        #expect(hint == .move(source: .tableau(column: 0, index: 0), target: .tableau(1)))
+        if let hint {
+            let description = model.hintDescription(for: hint)
+            #expect(description.contains("6 of Hearts"))
+            #expect(description.contains("Column 1"))
+            #expect(description.contains("Column 2"))
+        }
+    }
+
     private func card(_ suit: Suit, _ rank: Int, faceUp: Bool = true) -> Card {
         Card(suit: suit, rank: rank, isFaceUp: faceUp)
     }
@@ -523,5 +816,59 @@ struct BoardLayoutTests {
         #expect(layout.dropTarget(for: lead) == .foundation(0))
         #expect(layout.dropTarget(for: lead) { $0 != .foundation(0) } == .foundation(1))
         #expect(layout.dropTarget(for: lead) { _ in false } == nil)
+    }
+
+    @Test(arguments: [320.0, 390.0, 430.0, 850.0])
+    func drawThreeWasteFanUncoversCardIndexWithoutCrossingFoldEdge(width: Double) {
+        let waste = [
+            Card(suit: .spades, rank: 4, isFaceUp: true),
+            Card(suit: .spades, rank: 6, isFaceUp: true),
+            Card(suit: .hearts, rank: 3, isFaceUp: true)
+        ]
+        let layout = BoardLayout(game: GameSnapshot(waste: waste, drawCount: .three), width: width)
+        let wasteEntries = layout.entries.filter { entry in
+            waste.contains(where: { $0.id == entry.id })
+        }
+        #expect(wasteEntries.count == 3)
+        let step = wasteEntries[1].origin.x - wasteEntries[0].origin.x
+        // CardView's top-left index spans (0.065 + 0.22) = 0.285 * cardWidth.
+        #expect(step >= layout.cardWidth * 0.285)
+        // The rightmost fanned waste card must stay within the stock side (columns 0–2).
+        let rightEdge = wasteEntries[2].origin.x + layout.cardWidth
+        #expect(rightEdge <= layout.tableauFrames[2].maxX + 0.0001)
+    }
+
+    @Test func stackedPilesExposeUnderlyingCardWithoutDoublingShadows() {
+        let game = GameSnapshot(
+            stock: [
+                Card(suit: .clubs, rank: 1),
+                Card(suit: .clubs, rank: 2),
+                Card(suit: .clubs, rank: 3)
+            ],
+            waste: [
+                Card(suit: .diamonds, rank: 5, isFaceUp: true),
+                Card(suit: .diamonds, rank: 6, isFaceUp: true)
+            ],
+            foundations: [
+                [Card(suit: .hearts, rank: 1, isFaceUp: true), Card(suit: .hearts, rank: 2, isFaceUp: true)],
+                [], [], []
+            ],
+            drawCount: .one
+        )
+        let layout = BoardLayout(game: game, width: 390)
+
+        let stockEntries = layout.entries.filter(\.isStock)
+        #expect(stockEntries.count == 3)
+        #expect(stockEntries.filter(\.showsShadow).count == 1)
+
+        let wasteEntries = layout.entries.filter { $0.card.suit == .diamonds }
+        #expect(wasteEntries.count == 2)
+        #expect(wasteEntries.filter(\.showsShadow).count == 1)
+        #expect(wasteEntries.filter(\.isInteractive).count == 1)
+
+        let foundationEntries = layout.entries.filter { $0.card.suit == .hearts }
+        #expect(foundationEntries.count == 2)
+        #expect(foundationEntries.filter(\.showsShadow).count == 1)
+        #expect(foundationEntries.filter(\.isInteractive).count == 1)
     }
 }

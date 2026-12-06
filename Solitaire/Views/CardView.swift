@@ -3,6 +3,7 @@ import SwiftUI
 struct CardView: View {
     let card: Card
     let width: CGFloat
+    var showsShadow = true
 
     private var height: CGFloat { width * 1.4 }
     private var cornerRadius: CGFloat { max(5, width * 0.1) }
@@ -18,7 +19,7 @@ struct CardView: View {
         }
         .frame(width: width, height: height)
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-        .shadow(color: .black.opacity(0.24), radius: 1.5, y: 1)
+        .shadow(color: .black.opacity(showsShadow ? 0.24 : 0), radius: 1.5, y: 1)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(card.isFaceUp ? card.accessibilityName : "Face-down card")
     }
@@ -107,7 +108,7 @@ struct EmptyPileView: View {
 
     var body: some View {
         RoundedRectangle(cornerRadius: max(5, width * 0.1), style: .continuous)
-            .stroke(
+            .strokeBorder(
                 isHighlighted ? GameTheme.accent : GameTheme.tableForeground.opacity(0.25),
                 style: StrokeStyle(
                     lineWidth: isHighlighted ? 2 : 1.3,
