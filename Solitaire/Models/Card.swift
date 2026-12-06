@@ -76,6 +76,21 @@ enum DrawCount: Int, Codable, CaseIterable, Identifiable, Sendable {
     var title: String { "Draw \(rawValue)" }
 }
 
+/// How a deal is scored: standard points, or Vegas dollars.
+enum ScoringMode: String, Codable, CaseIterable, Identifiable, Sendable {
+    case standard
+    case vegas
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .standard: "Standard"
+        case .vegas: "Vegas"
+        }
+    }
+}
+
 struct GameSnapshot: Codable, Equatable, Sendable {
     var stock: [Card] = []
     var waste: [Card] = []
@@ -91,6 +106,8 @@ struct GameSnapshot: Codable, Equatable, Sendable {
     var timePenaltiesCharged = 0
     /// The bonus added to `score` for the time a won game took.
     var timeBonus = 0
+    /// How this deal is scored. Saves from before Vegas scoring are standard.
+    var scoring: ScoringMode = .standard
 }
 
 struct BoardState: Equatable, Sendable {
@@ -132,6 +149,7 @@ extension GameSnapshot {
         timePenaltiesCharged = try container.decodeIfPresent(Int.self, forKey: .timePenaltiesCharged)
             ?? Int(elapsed / Scoring.timePenaltyInterval)
         timeBonus = try container.decodeIfPresent(Int.self, forKey: .timeBonus) ?? 0
+        scoring = try container.decodeIfPresent(ScoringMode.self, forKey: .scoring) ?? .standard
     }
 }
 

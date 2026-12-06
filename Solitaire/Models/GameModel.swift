@@ -114,8 +114,9 @@ final class GameModel {
         scoreAfterTimePenalty(elapsed: elapsed(at: instant)).score
     }
 
-    func newGame(drawCount requestedDrawCount: DrawCount? = nil) {
+    func newGame(drawCount requestedDrawCount: DrawCount? = nil, scoring requestedScoring: ScoringMode? = nil) {
         let drawCount = requestedDrawCount ?? game.drawCount
+        let scoring = requestedScoring ?? game.scoring
         var deck = Card.deck.shuffled()
         var tableau = Array(repeating: [Card](), count: 7)
 
@@ -135,7 +136,8 @@ final class GameModel {
             drawCount: drawCount,
             score: 0,
             moves: 0,
-            elapsed: 0
+            elapsed: 0,
+            scoring: scoring
         )
         history.removeAll()
         startedAt = nil
