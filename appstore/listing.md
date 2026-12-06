@@ -44,16 +44,16 @@ These declarations are for the China mainland storefront.
 - **Large slot:** optional. It gives the biggest iPhones screenshots made at their own size.
 
 **App preview:** `previews/iphone-preview.mp4`, optional.
-- **What it shows:** 22.6 seconds, recorded in the app. A card goes home, a card flips, a run is dragged across, the stock is drawn, then eight taps send the last cards home and the win screen appears.
+- **What it shows:** 21 seconds, one uncut take recorded in the app with Vegas scoring. A hint rings a move, the run is dragged across as suggested, which turns over the card underneath, two cards go home ($68 to $78), Auto-Complete appears and finishes the game, and the win screen shows $208.
 - **Format:** 886 × 1920, 30 fps, H.264 with silent stereo AAC audio, as Apple specifies for iPhone previews.
 - **Where it goes:** the same file fits both iPhone with Dynamic Island slots, medium and large.
-- **Poster frame:** set it to about 8 seconds, where the dragged run makes a long column. The default is 5 seconds.
+- **Poster frame:** set it to about 13.5 seconds, where the Auto-Complete button shows next to the $78 Vegas score. The default is 5 seconds.
 
 **iPhone Duo app preview:** `previews/duo-preview.mp4`, optional.
-- **What it shows:** 24.3 seconds on the inner display. The board starts flat and rearranges around the fold as the phone half-opens. The same moves follow, some across the fold, then the finish and the win screen.
+- **What it shows:** 28 seconds on the inner display, one uncut take. The board starts flat and rearranges around the fold as the phone half-opens (iOS blurs the app for a moment while it resizes). The same moves as the iPhone preview follow, with the drag across the fold, then Auto-Complete and the win screen.
 - **Format:** 1920 × 886 landscape, the only shape Apple accepts for Duo previews. The sides continue the felt, not black bars.
 - **Where it goes:** the iPhone Duo slots.
-- **Poster frame:** about 11 seconds, where the long run sits on the split board.
+- **Poster frame:** about 19 seconds, where the Auto-Complete button shows on the split board next to the $78 Vegas score.
 - **iPhone Duo:** the Duo slots are optional until April 2027. From then they're required for apps built with the iOS 27.1 SDK or later, which includes this one. Uploading them now adds an iPhone Duo badge to the product page.
 
 **What's New in This Version** (272 of 4,000 characters). App Store Connect asks for this only if version 1.0 is already on the App Store; if 1.1 is the first version to go live, there is no such field:
