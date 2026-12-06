@@ -8,6 +8,11 @@ struct NewGameView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var drawCount: DrawCount
     @State private var scoring: ScoringMode
+    /// The sheet height that shows every option without scrolling, measured
+    /// from the form. Nil until the form has been laid out.
+    @State private var fittedHeight: CGFloat?
+    @State private var detent: PresentationDetent = .medium
+    @State private var safeArea = EdgeInsets()
 
     init(
         initialDrawCount: DrawCount,
@@ -30,7 +35,7 @@ struct NewGameView: View {
                             Text(count.title).tag(count)
                         }
                     }
-                    .pickerStyle(.segmented)
+                    .modifier(AdaptivePickerStyle())
                 } footer: {
                     Text("Draw 1 is more relaxed. Draw 3 follows traditional Klondike rules.")
                 }
@@ -41,11 +46,23 @@ struct NewGameView: View {
                             Text(mode.title).tag(mode)
                         }
                     }
-                    .pickerStyle(.segmented)
+                    .modifier(AdaptivePickerStyle())
                 } footer: {
-                    Text("Vegas starts at -$52 and pays $5 for each card on a foundation.")
+                    // A word joiner keeps "-$52" on one line.
+                    Text("Vegas starts at -\u{2060}$52 and pays $5 for each card on a foundation.")
                 }
             }
+            // Opens the sheet tall enough to show every option above the
+            // pinned Deal button, and follows text size changes.
+            .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                (geometry.contentSize.height + geometry.contentInsets.top + geometry.contentInsets.bottom).rounded(.up)
+            } action: { _, height in
+                fittedHeight = height
+                if detent != .large {
+                    detent = .height(height)
+                }
+            }
+            .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { safeArea = $0 }
             // Pinned below the form so it stays in view when the options
             // don't fit, as in landscape or at large text sizes.
             .safeAreaBar(edge: .bottom) {
@@ -54,15 +71,18 @@ struct NewGameView: View {
                 } label: {
                     Label("Deal Cards", systemImage: "rectangle.stack.fill")
                         .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glassProminent)
                 .tint(GameTheme.accent)
                 .foregroundStyle(GameTheme.ink)
                 .controlSize(.large)
-                // Capped so it stays one line and leaves room for the options.
-                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-                .padding(.horizontal, 32)
+                // The form centres its rows on the screen even when the
+                // safe area is wider on one side, as next to the camera in
+                // landscape, so the button matches it.
+                .padding(.leading, 32 + max(safeArea.leading, safeArea.trailing) - safeArea.leading)
+                .padding(.trailing, 32 + max(safeArea.leading, safeArea.trailing) - safeArea.trailing)
                 .padding(.vertical, 12)
             }
             .navigationTitle("New Game")
@@ -74,10 +94,29 @@ struct NewGameView: View {
                 }
             }
         }
-        // Two pickers can overflow half the screen. The form scrolls behind
-        // the Deal button, and the sheet can be dragged up to full height.
-        .presentationDetents([.medium, .large])
+        // When the options don't fit even at full height, as at the largest
+        // text sizes, the form scrolls behind the Deal button.
+        .presentationDetents(detents, selection: $detent)
         .presentationDragIndicator(.visible)
+    }
+
+    private var detents: Set<PresentationDetent> {
+        guard let fittedHeight else { return [.medium, .large] }
+        return [.height(fittedHeight), .large]
+    }
+}
+
+/// Segmented at standard text sizes. At accessibility sizes a segmented
+/// control doesn't grow with the text, so the choices become rows.
+private struct AdaptivePickerStyle: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    func body(content: Content) -> some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            content.pickerStyle(.inline)
+        } else {
+            content.pickerStyle(.segmented)
+        }
     }
 }
 
